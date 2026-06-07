@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI Avatar</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --orange:     #FF5C00;
+      --orange-dim: rgba(255, 92, 0, .1);
+      --black:      #0C0C0C;
+      --card:       #141414;
+      --border:     #222;
+      --text:       #F0F0F0;
+      --muted:      #555;
+    }
+
+    body {
+      background: var(--black);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 3rem 1rem 5rem;
+    }
+
+    /* ── Header ──────────────────────────── */
+    header {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      margin-bottom: 2.5rem;
+    }
+
+    .av { width: 52px; height: 52px; flex-shrink: 0; }
+
+    @keyframes blink {
+      0%, 88%, 100% { ry: 5; }
+      90%, 94%      { ry: .4; }
+    }
+    .av-eye   { animation: blink 3.5s ease-in-out infinite; }
+    .av-eye-r { animation-delay: .12s; }
+
+    @keyframes ant {
+      0%, 100% { r: 2.8; fill: var(--orange); }
+      50%      { r: 4.2; fill: #fff; }
+    }
+    .av-ant { animation: ant 2s ease-in-out infinite; }
+
+    h1 { font-size: 1.5rem; font-weight: 800; letter-spacing: -.02em; }
+    h1 span { color: var(--orange); }
+
+    /* ── Card ────────────────────────────── */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 2rem;
+      width: 100%;
+      max-width: 520px;
+    }
+
+    /* ── Drop zone ──────────────────────── */
+    #drop-zone {
+      border: 2px dashed #2a2a2a;
+      border-radius: 12px;
+      padding: 3.5rem 1rem;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color .2s, background .2s;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: .75rem;
+    }
+    #drop-zone:hover, #drop-zone.over {
+      border-color: var(--orange);
+      background: var(--orange-dim);
+    }
+    #drop-zone svg { color: var(--orange); }
+    #drop-zone .hint      { font-size: .85rem; color: var(--muted); }
+    #drop-zone .hint strong { color: var(--text); }
+
+    #file-input { display: none; }
+
+    /* ── Preview ────────────────────────── */
+    #preview-wrap {
+      display: none;
+      flex-direction: column;
+      gap: 1rem;
+    }
+    #preview-img {
+      width: 100%;
+      max-height: 300px;
+      object-fit: cover;
+      border-radius: 10px;
+    }
+
+    .btn-row { display: flex; gap: .75rem; }
+
+    button {
+      flex: 1;
+      padding: .75rem;
+      border: none;
+      border-radius: 8px;
+      font-size: .88rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: opacity .15s, transform .1s;
+    }
+    button:hover:not(:disabled) { opacity: .85; transform: translateY(-1px); }
+    button:disabled { opacity: .35; cursor: not-allowed; transform: none; }
+
+    #analyze-btn  { background: var(--orange); color: #fff; }
+    #reupload-btn { background: #1e1e1e; color: var(--text); border: 1px solid var(--border); }
+
+    /* ── Result ──────────────────────────── */
+    #result-wrap {
+      display: none;
+      margin-top: 1.75rem;
+      border-top: 1px solid var(--border);
+      padding-top: 1.5rem;
+    }
+
+    /* Description sentence */
+    .desc-block {
+      display: flex;
+      gap: .85rem;
+      align-items: flex-start;
+      margin-bottom: 1.4rem;
+    }
+    .desc-block::before {
+      content: '';
+      flex-shrink: 0;
+      width: 3px;
+      border-radius: 2px;
+      background: var(--orange);
+      align-self: stretch;
+      min-height: 1.4rem;
+    }
+    #r-desc {
+      font-size: 1.05rem;
+      line-height: 1.65;
+      color: var(--text);
+      font-weight: 500;
+    }
+
+    /* Confidence bar */
+    .conf-block { margin-bottom: 1.25rem; }
+    .conf-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: .75rem;
+      color: var(--muted);
+      margin-bottom: .45rem;
+    }
+    #r-pct { color: var(--orange); font-weight: 700; }
+    .bar-track {
+      background: #1e1e1e;
+      border-radius: 4px;
+      height: 5px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      background: var(--orange);
+      border-radius: 4px;
+      width: 0%;
+      transition: width .85s cubic-bezier(.4, 0, .2, 1);
+    }
+
+    /* Meta row */
+    .meta-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: .7rem;
+      color: #3a3a3a;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <svg class="av" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <radialGradient id="fg" cx="42%" cy="30%" r="70%">
+        <stop offset="0%"   stop-color="#2a1200"/>
+        <stop offset="100%" stop-color="#090909"/>
+      </radialGradient>
+    </defs>
+    <circle cx="50" cy="50" r="40" fill="url(#fg)" stroke="#FF5C00" stroke-width="1.8"/>
+    <line x1="50" y1="10" x2="50" y2="21" stroke="#FF5C00" stroke-width="1.8"/>
+    <circle class="av-ant" cx="50" cy="8" r="2.8"/>
+    <ellipse class="av-eye"          cx="36" cy="44" rx="5" ry="5" fill="#FF5C00"/>
+    <ellipse                          cx="36" cy="44" rx="2.2" ry="2.2" fill="#090909"/>
+    <circle                           cx="37.2" cy="42.7" r=".9" fill="white" opacity=".85"/>
+    <ellipse class="av-eye av-eye-r" cx="64" cy="44" rx="5" ry="5" fill="#FF5C00"/>
+    <ellipse                          cx="64" cy="44" rx="2.2" ry="2.2" fill="#090909"/>
+    <circle                           cx="65.2" cy="42.7" r=".9" fill="white" opacity=".85"/>
+    <path id="av-mouth" d="M38,63 Q50,72 62,63"
+          fill="none" stroke="#FF5C00" stroke-width="2" stroke-linecap="round"/>
+  </svg>
+  <h1>AI <span>Avatar</span></h1>
+</header>
+
+<div class="card">
+
+  <!-- Drop zone -->
+  <div id="drop-zone" onclick="document.getElementById('file-input').click()">
+    <svg width="36" height="36" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round"
+            d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5
+               m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"/>
+    </svg>
+    <p class="hint"><strong>Click or drag an image</strong></p>
+    <p class="hint">JPG · PNG · WebP</p>
+  </div>
+
+  <input id="file-input" type="file" accept="image/*"/>
+
+  <!-- Preview + buttons -->
+  <div id="preview-wrap">
+    <img id="preview-img" alt="Preview"/>
+    <div class="btn-row">
+      <button id="analyze-btn">Analyze</button>
+      <button id="reupload-btn">Upload another</button>
+    </div>
+  </div>
+
+  <!-- Result -->
+  <div id="result-wrap">
+    <div class="desc-block">
+      <p id="r-desc"></p>
+    </div>
+    <div class="conf-block">
+      <div class="conf-header">
+        <span>Model confidence</span>
+        <span id="r-pct"></span>
+      </div>
+      <div class="bar-track">
+        <div class="bar-fill" id="r-bar"></div>
+      </div>
+    </div>
+    <div class="meta-row">
+      <span id="r-model"></span>
+      <span id="r-time"></span>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const dropZone    = document.getElementById('drop-zone');
+const fileInput   = document.getElementById('file-input');
+const previewWrap = document.getElementById('preview-wrap');
+const previewImg  = document.getElementById('preview-img');
+const analyzeBtn  = document.getElementById('analyze-btn');
+const reuploadBtn = document.getElementById('reupload-btn');
+const resultWrap  = document.getElementById('result-wrap');
+const avMouth     = document.getElementById('av-mouth');
+
+let selectedFile = null;
+
+// ── Load image ────────────────────────────────────────────
+function loadFile(file) {
+  if (!file || !file.type.startsWith('image/')) return;
+  selectedFile = file;
+  const reader = new FileReader();
+  reader.onload = e => {
+    previewImg.src = e.target.result;
+    dropZone.style.display    = 'none';
+    previewWrap.style.display = 'flex';
+    resultWrap.style.display  = 'none';
+  };
+  reader.readAsDataURL(file);
+}
+
+fileInput.addEventListener('change', e => loadFile(e.target.files[0]));
+
+dropZone.addEventListener('dragover',  e => { e.preventDefault(); dropZone.classList.add('over'); });
+dropZone.addEventListener('dragleave', ()  => dropZone.classList.remove('over'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropZone.classList.remove('over');
+  loadFile(e.dataTransfer.files[0]);
+});
+
+// ── Re-upload ─────────────────────────────────────────────
+reuploadBtn.addEventListener('click', () => {
+  selectedFile = null;
+  fileInput.value           = '';
+  previewWrap.style.display = 'none';
+  resultWrap.style.display  = 'none';
+  dropZone.style.display    = 'flex';
+  avMouth.setAttribute('d', 'M38,63 Q50,72 62,63');
+});
+
+// ── Analyze ───────────────────────────────────────────────
+analyzeBtn.addEventListener('click', async () => {
+  if (!selectedFile) return;
+
+  analyzeBtn.disabled     = true;
+  analyzeBtn.textContent  = 'Analyzing…';
+  resultWrap.style.display = 'none';
+  avMouth.setAttribute('d', 'M38,67 L62,67');
+
+  const form = new FormData();
+  form.append('file', selectedFile);
+
+  try {
+    const res = await fetch('/predict', { method: 'POST', body: form });
+    if (!res.ok) throw new Error(`Server error ${res.status}`);
+    showResult(await res.json());
+    avMouth.setAttribute('d', 'M38,63 Q50,72 62,63');
+  } catch (err) {
+    resultWrap.innerHTML     = `<p style="color:var(--orange);font-size:.82rem;line-height:1.7">
+      ${err.message}<br>
+      Start the backend: <code style="color:#aaa">uvicorn app:app --reload</code></p>`;
+    resultWrap.style.display = 'block';
+    avMouth.setAttribute('d', 'M38,67 L62,67');
+  }
+
+  analyzeBtn.disabled    = false;
+  analyzeBtn.textContent = 'Analyze';
+});
+
+// ── Show result ───────────────────────────────────────────
+function showResult({ description, confidence, model, inference_ms }) {
+  document.getElementById('r-desc').textContent  = description;
+  document.getElementById('r-pct').textContent   = `${Math.round(confidence * 100)}%`;
+  document.getElementById('r-model').textContent = `Model: ${model}`;
+  document.getElementById('r-time').textContent  = `${inference_ms} ms`;
+
+  resultWrap.style.display = 'block';
+
+  // Reset bar then animate
+  const bar = document.getElementById('r-bar');
+  bar.style.width = '0%';
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    bar.style.width = `${Math.round(confidence * 100)}%`;
+  }));
+}
+</script>
+</body>
+</html>

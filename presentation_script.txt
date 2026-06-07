@@ -1,0 +1,115 @@
+================================================================
+AI AVATAR — PRESENTATION SCRIPT
+================================================================
+
+
+OPENING (say this first, nothing else)
+---------------------------------------
+"I built an AI web application that takes any image and generates
+a natural language description of it — not just a label, a real
+sentence. I used a pre-trained model called BLIP from HuggingFace,
+served through a FastAPI backend, with a custom frontend."
+
+
+HOW DOES IT WORK
+-----------------
+"The user uploads an image. The backend receives it, passes it
+through BLIP — a vision-language model — which generates a text
+description using beam search. The confidence score comes from the
+log-probability of the best beam. The result comes back to the
+frontend in JSON."
+
+
+PRE-TRAINED MODEL / TRANSFER LEARNING
+---------------------------------------
+"BLIP is a pre-trained model. That means someone else trained it
+on hundreds of millions of image-text pairs — months of compute on
+industrial GPUs. What I did is called transfer learning — I loaded
+the pre-trained weights and used the model directly for inference,
+without retraining it. One line of code gives me a model that
+already understands images."
+
+KEYWORD TO SAY: transfer learning
+
+
+ACTIVATION FUNCTIONS
+---------------------
+
+ReLU (used inside the network between every layer):
+"ReLU is the activation function used between layers.
+f(x) = max(0, x) — if the value is negative, output zero,
+otherwise pass it through. It introduces non-linearity, which
+allows the network to learn complex patterns. Without it, stacking
+layers does nothing — it collapses into one big linear function."
+
+Softmax (used at the output layer):
+"At the output, Softmax converts the raw scores — called logits —
+into probabilities that sum to 1. The formula is e^z divided by
+the sum of all e^z. It amplifies differences between scores so the
+model expresses a clear prediction."
+
+Sigmoid (if he asks):
+"Sigmoid squashes any value to between 0 and 1. Used for binary
+classification. The problem in deep networks is vanishing gradient
+— sigmoid's derivative is at most 0.25, and through 50 layers that
+becomes essentially zero. That's why modern networks use ReLU."
+
+
+CONFIDENCE SCORE
+-----------------
+"BLIP generates text using beam search — it explores multiple
+possible sequences and picks the best one. The score of that best
+beam is a length-normalised log-probability. I take the exponential
+of that to get a value between 0 and 1, displayed as the confidence
+percentage."
+
+If he pushes:
+"It's not a perfect probability — it's a pseudo-confidence derived
+from the generation score, which reflects how certain the model was
+about the words it chose."
+
+
+WHY BLIP AND NOT RESNET50
+--------------------------
+"ResNet50 is a classifier — trained on ImageNet's 1000 fixed
+categories like 'bolo tie' or 'nematode'. Useless for real images.
+BLIP is a vision-language model trained to generate free text, so
+it describes what it actually sees. The output is human-readable."
+
+
+THE BACKEND
+------------
+"FastAPI in Python. The model loads once at startup — not on every
+request — because loading a neural network takes seconds. Each POST
+request to /predict receives the image, runs inference, and returns
+JSON with the description, confidence, model name, and inference
+time in milliseconds."
+
+
+================================================================
+3 KEYWORDS — KNOW THESE BY HEART
+================================================================
+
+Transfer learning   ->  Reusing a model trained by someone else
+                        on massive data, without retraining it.
+
+ReLU                ->  f(x) = max(0, x)
+                        Introduces non-linearity between layers.
+
+Softmax             ->  e^z / sum(e^z)
+                        Converts raw scores into probabilities
+                        that sum to 1.
+
+
+================================================================
+IF YOU BLANK OUT — SAY THIS
+================================================================
+
+"The core idea is: instead of training from scratch — which would
+take weeks on GPU clusters — I used a pre-trained vision-language
+model and built an interface around it. The technical work was
+integrating the model into a production-ready API and designing
+the inference pipeline."
+
+
+================================================================

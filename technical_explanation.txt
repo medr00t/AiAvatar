@@ -1,0 +1,82 @@
+HOW IT WORKS — SIMPLE VERSION
+==============================
+
+
+THE BIG PICTURE
+---------------
+Image goes in -> neural network processes it -> sentence comes out.
+That's it.
+
+
+THE IMAGE
+---------
+An image is just a grid of numbers (pixels).
+We normalize them so the model understands the format.
+Then we feed that to BLIP.
+
+
+BLIP — THE MODEL
+-----------------
+BLIP has two parts:
+
+1. Vision part — looks at the image, understands what's in it.
+2. Text part   — generates a sentence word by word based on that.
+
+It doesn't say "this is a cat".
+It says "a cat sitting on a red sofa near a window".
+Way more useful.
+
+
+ACTIVATION FUNCTIONS — WHY THEY MATTER
+----------------------------------------
+A neural network is layers of math (multiplications).
+Problem: stacking math gives you more math — the network learns nothing.
+
+Solution: after each layer, apply an activation function
+to introduce non-linearity (so it can learn complex things).
+
+ReLU:    f(x) = max(0, x)
+         Negative? -> 0. Positive? -> keep it.
+         Simple, fast, used everywhere inside the network.
+
+Softmax: converts raw scores into probabilities that sum to 1.
+         Used at the output layer.
+         Raw scores [3.1, 1.2, 0.5] -> probabilities [82%, 12%, 6%]
+
+Sigmoid: squashes output to between 0 and 1.
+         Used for yes/no decisions.
+
+
+PRE-TRAINED MODEL
+------------------
+BLIP was already trained by researchers on 129 million images.
+That took months on hundreds of GPUs.
+
+I just downloaded the result (990 MB file of learned weights)
+and used it directly. That's called transfer learning.
+I didn't train anything. I built the system around the model.
+
+
+CONFIDENCE SCORE
+-----------------
+When BLIP generates the sentence, each word has a probability.
+We multiply them all together -> one global score.
+That score converted to a percentage = confidence.
+High confidence = the model was sure about every word it picked.
+
+
+WHAT I ACTUALLY BUILT
+----------------------
+- FastAPI server that receives the image
+- Loads the model once at startup (not every request)
+- Passes the image through BLIP
+- Returns the description + confidence as JSON
+- Frontend displays it cleanly
+
+
+ONE SENTENCE FOR THE PROF
+--------------------------
+"I used a pre-trained vision-language model (BLIP) with transfer
+learning, served through a FastAPI inference pipeline, where the
+model generates a natural language description using beam search
+and the confidence is derived from the generation probability."

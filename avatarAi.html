@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Avatar IA — Reconnaissance d'images</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.0/dist/mobilenet.min.js"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: system-ui, sans-serif; background: #f5f5f0; color: #1a1a1a; min-height: 100vh; }
+
+        header {
+            background: #fff;
+            border-bottom: 1px solid #e5e5e0;
+            padding: 1rem 2rem;
+            display: flex; align-items: center; gap: 1rem;
+        }
+        .avatar-face {
+            width: 48px; height: 48px;
+            background: #EEEDFE;
+            border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 24px;
+            flex-shrink: 0;
+        }
+        header h1 { font-size: 18px; font-weight: 600; }
+        header p { font-size: 13px; color: #666; margin-top: 2px; }
+
+        main { max-width: 900px; margin: 0 auto; padding: 2rem; display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+
+        .card {
+            background: #fff;
+            border: 1px solid #e5e5e0;
+            border-radius: 12px;
+            padding: 1.25rem;
+        }
+        .card h2 { font-size: 14px; font-weight: 600; color: #555; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 1rem; }
+
+        #drop-zone {
+            border: 2px dashed #d0cff0;
+            border-radius: 10px;
+            padding: 2rem;
+            text-align: center;
+            cursor: pointer;
+            transition: background 0.2s, border-color 0.2s;
+            min-height: 200px;
+            display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+        }
+        #drop-zone:hover, #drop-zone.dragging { background: #f0effc; border-color: #7F77DD; }
+        #drop-zone svg { color: #7F77DD; }
+        #drop-zone p { font-size: 14px; color: #888; }
+        #drop-zone strong { color: #7F77DD; }
+
+        #preview-img { max-width: 100%; max-height: 220px; border-radius: 8px; display: none; }
+        #file-input { display: none; }
+
+        #analyze-btn {
+            width: 100%; margin-top: 1rem;
+            padding: 10px;
+            background: #7F77DD;
+            color: #fff;
+            border: none;
+            border-radius: 8px;
+            font-size: 14px; font-weight: 500;
+            cursor: pointer;
+            transition: background 0.2s, opacity 0.2s;
+        }
+        #analyze-btn:hover { background: #6b63c9; }
+        #analyze-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        .result-bar { margin-bottom: 12px; }
+        .result-label { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 4px; }
+        .result-label span:first-child { font-weight: 500; max-width: 72%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .result-label span:last-child { color: #7F77DD; font-weight: 600; }
+        .bar-track { background: #f0effc; border-radius: 4px; height: 8px; overflow: hidden; }
+        .bar-fill { height: 100%; background: #7F77DD; border-radius: 4px; transition: width 0.6s ease; }
+
+        #status-msg { font-size: 13px; color: #888; text-align: center; padding: 1rem 0; }
+
+        .full-width { grid-column: 1 / -1; }
+
+        .explain-section { margin-top: 0.5rem; }
+        .explain-section details { margin-bottom: 10px; border: 1px solid #e5e5e0; border-radius: 8px; overflow: hidden; }
+        .explain-section summary {
+            padding: 10px 14px; font-size: 13px; font-weight: 500; cursor: pointer;
+            background: #fafafa; user-select: none;
+            list-style: none; display: flex; justify-content: space-between; align-items: center;
+        }
+        .explain-section summary::after { content: "﹢"; font-size: 16px; color: #7F77DD; }
+        .explain-section details[open] summary::after { content: "﹣"; }
+        .explain-section .detail-body { padding: 12px 14px; font-size: 13px; line-height: 1.7; color: #444; }
+        .explain-section .detail-body code { background: #f0effc; color: #534AB7; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+
+        .nn-viz { width: 100%; overflow-x: auto; }
+        .nn-svg { min-width: 400px; }
+
+        .tag { display: inline-block; background: #EEEDFE; color: #534AB7; font-size: 11px; padding: 2px 8px; border-radius: 20px; margin: 2px; font-weight: 500; }
+
+        #model-status { font-size: 12px; padding: 6px 12px; border-radius: 20px; background: #fff3cd; color: #856404; display: inline-block; margin-left: auto; }
+        #model-status.ready { background: #d1e7dd; color: #0a5c2a; }
+
+        @media (max-width: 600px) { main { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+
+<header>
+    <div class="avatar-face">🤖</div>
+    <div>
+        <h1>Avatar IA — Reconnaissance d'images</h1>
+        <p>Modèle pré-entraîné MobileNet · TensorFlow.js · tourne 100% dans le navigateur</p>
+    </div>
+    <span id="model-status">Chargement du modèle…</span>
+</header>
+
+<main>
+    <div class="card">
+        <h2>Image à analyser</h2>
+        <div id="drop-zone" onclick="document.getElementById('file-input').click()">
+            <svg width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"/></svg>
+            <p><strong>Cliquez</strong> ou glissez une image ici</p>
+            <p>JPG, PNG, GIF…</p>
+        </div>
+        <img id="preview-img" alt="Aperçu">
+        <input type="file" id="file-input" accept="image/*">
+        <button id="analyze-btn" disabled>Analyser l'image</button>
+    </div>
+
+    <div class="card">
+        <h2>Résultats — Top 5 prédictions</h2>
+        <div id="results-container">
+            <p id="status-msg">En attente d'une image…</p>
+        </div>
+    </div>
+
+    <div class="card full-width">
+        <h2>Architecture du réseau — MobileNet</h2>
+        <div class="nn-viz">
+            <svg class="nn-svg" viewBox="0 0 720 160" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                    <marker id="arr" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+                        <path d="M0,0 L0,6 L8,3 z" fill="#c0bef0"/>
+                    </marker>
+                </defs>
+
+                <rect x="10" y="40" width="80" height="80" rx="8" fill="#EEEDFE" stroke="#AFA9EC" stroke-width="1"/>
+                <text x="50" y="76" text-anchor="middle" font-size="11" font-weight="600" fill="#3C3489">Input</text>
+                <text x="50" y="91" text-anchor="middle" font-size="10" fill="#534AB7">224×224×3</text>
+                <text x="50" y="105" text-anchor="middle" font-size="10" fill="#534AB7">RGB image</text>
+
+                <line x1="90" y1="80" x2="118" y2="80" stroke="#c0bef0" stroke-width="1.5" marker-end="url(#arr)"/>
+
+                <rect x="120" y="30" width="90" height="100" rx="8" fill="#E1F5EE" stroke="#5DCAA5" stroke-width="1"/>
+                <text x="165" y="66" text-anchor="middle" font-size="11" font-weight="600" fill="#085041">Conv layers</text>
+                <text x="165" y="81" text-anchor="middle" font-size="10" fill="#0F6E56">Depthwise</text>
+                <text x="165" y="95" text-anchor="middle" font-size="10" fill="#0F6E56">Separable</text>
+                <text x="165" y="109" text-anchor="middle" font-size="10" fill="#0F6E56">Conv ×13</text>
+
+                <line x1="210" y1="80" x2="238" y2="80" stroke="#c0bef0" stroke-width="1.5" marker-end="url(#arr)"/>
+
+                <rect x="240" y="40" width="80" height="80" rx="8" fill="#FAECE7" stroke="#F0997B" stroke-width="1"/>
+                <text x="280" y="72" text-anchor="middle" font-size="11" font-weight="600" fill="#712B13">Activation</text>
+                <text x="280" y="87" text-anchor="middle" font-size="10" fill="#993C1D">ReLU6</text>
+                <text x="280" y="101" text-anchor="middle" font-size="10" fill="#993C1D">f(x)=min(max(0,x),6)</text>
+
+                <line x1="320" y1="80" x2="348" y2="80" stroke="#c0bef0" stroke-width="1.5" marker-end="url(#arr)"/>
+
+                <rect x="350" y="40" width="80" height="80" rx="8" fill="#FAEEDA" stroke="#EF9F27" stroke-width="1"/>
+                <text x="390" y="72" text-anchor="middle" font-size="11" font-weight="600" fill="#633806">Pooling</text>
+                <text x="390" y="87" text-anchor="middle" font-size="10" fill="#854F0B">Global Avg</text>
+                <text x="390" y="101" text-anchor="middle" font-size="10" fill="#854F0B">Pooling</text>
+
+                <line x1="430" y1="80" x2="458" y2="80" stroke="#c0bef0" stroke-width="1.5" marker-end="url(#arr)"/>
+
+                <rect x="460" y="40" width="80" height="80" rx="8" fill="#E6F1FB" stroke="#85B7EB" stroke-width="1"/>
+                <text x="500" y="72" text-anchor="middle" font-size="11" font-weight="600" fill="#0C447C">Dense</text>
+                <text x="500" y="87" text-anchor="middle" font-size="10" fill="#185FA5">Fully</text>
+                <text x="500" y="101" text-anchor="middle" font-size="10" fill="#185FA5">Connected</text>
+
+                <line x1="540" y1="80" x2="568" y2="80" stroke="#c0bef0" stroke-width="1.5" marker-end="url(#arr)"/>
+
+                <rect x="570" y="30" width="90" height="100" rx="8" fill="#EEEDFE" stroke="#AFA9EC" stroke-width="1"/>
+                <text x="615" y="66" text-anchor="middle" font-size="11" font-weight="600" fill="#3C3489">Softmax</text>
+                <text x="615" y="81" text-anchor="middle" font-size="10" fill="#534AB7">1000 classes</text>
+                <text x="615" y="95" text-anchor="middle" font-size="10" fill="#534AB7">ImageNet</text>
+                <text x="615" y="109" text-anchor="middle" font-size="10" fill="#534AB7">probabilités</text>
+            </svg>
+        </div>
+    </div>
+
+    <div class="card full-width">
+        <h2>Concepts clés à expliquer</h2>
+        <div class="explain-section">
+
+            <details>
+                <summary>Fonction d'activation — ReLU &amp; ReLU6</summary>
+                <div class="detail-body">
+                    <p>La <strong>fonction d'activation</strong> introduit de la <em>non-linéarité</em> dans le réseau. Sans elle, empiler des couches linéaires ne donnerait qu'une seule couche linéaire.</p>
+                    <br>
+                    <p><code>ReLU(x) = max(0, x)</code> — si x négatif → 0, sinon x. Simple, rapide à calculer.</p>
+                    <p><code>ReLU6(x) = min(max(0, x), 6)</code> — comme ReLU mais plafonné à 6. Utile pour les modèles embarqués (mobile) car les activations restent bornées → meilleure précision avec quantification int8.</p>
+                    <br>
+                    <p>MobileNet utilise ReLU6 pour rester léger et deployable sur smartphone.</p>
+                </div>
+            </details>
+
+            <details>
+                <summary>Softmax — couche de sortie</summary>
+                <div class="detail-body">
+                    <p><code>Softmax(z_i) = e^z_i / Σ e^z_j</code></p>
+                    <br>
+                    <p>Transforme un vecteur de scores bruts (logits) en <strong>probabilités</strong> qui somment à 1. La classe avec la plus haute probabilité = prédiction du modèle.</p>
+                    <p>MobileNet a 1000 classes (ImageNet) en sortie → le softmax donne 1000 probabilités.</p>
+                </div>
+            </details>
+
+            <details>
+                <summary>Convolution dépthwise separable — pourquoi MobileNet est léger</summary>
+                <div class="detail-body">
+                    <p>Une conv classique 3×3 sur 64 channels coûte <code>3×3×64×64 = 36 864</code> paramètres par couche.</p>
+                    <br>
+                    <p>MobileNet la décompose en :</p>
+                    <p><strong>1. Depthwise conv</strong> — applique un filtre 3×3 <em>par channel séparément</em> → <code>3×3×64 = 576</code> params</p>
+                    <p><strong>2. Pointwise conv</strong> (1×1) — mélange les channels → <code>1×1×64×64 = 4 096</code> params</p>
+                    <p>Total : 4 672 au lieu de 36 864. <strong>8× moins de calculs</strong>.</p>
+                </div>
+            </details>
+
+            <details>
+                <summary>Transfer learning — pourquoi on utilise un modèle pré-entraîné</summary>
+                <div class="detail-body">
+                    <p>MobileNet a été entraîné sur <strong>ImageNet</strong> : 1.2 million d'images, 1000 classes, pendant des semaines sur des centaines de GPUs.</p>
+                    <br>
+                    <p>Nous, on charge juste les poids déjà appris (<code>.json</code> + <code>.bin</code>). Le modèle a déjà appris à détecter bords, textures, formes, objets…</p>
+                    <p>C'est le <strong>transfer learning</strong> : on réutilise la connaissance acquise plutôt que de réentraîner from scratch.</p>
+                </div>
+            </details>
+
+            <details>
+                <summary>Backpropagation &amp; descente de gradient (comment il a appris)</summary>
+                <div class="detail-body">
+                    <p>Pendant l'entraînement, pour chaque image :</p>
+                    <p><strong>1. Forward pass</strong> — l'image traverse le réseau, on obtient des prédictions.</p>
+                    <p><strong>2. Loss</strong> — on calcule l'erreur : <code>Cross-Entropy Loss = -Σ y_i · log(ŷ_i)</code></p>
+                    <p><strong>3. Backward pass</strong> — on calcule le gradient de la loss par rapport à chaque poids via la règle de la chaîne (chain rule).</p>
+                    <p><strong>4. Update</strong> — <code>w = w - lr · ∇w</code> · les poids se rapprochent de la bonne réponse.</p>
+                    <br>
+                    <p>Répété des millions de fois = le réseau apprend.</p>
+                </div>
+            </details>
+
+        </div>
+    </div>
+</main>
+
+<script>
+    let model = null;
+    let imgEl = null;
+
+    async function loadModel() {
+        try {
+            model = await mobilenet.load({ version: 2, alpha: 1.0 });
+            document.getElementById('model-status').textContent = 'Modèle prêt ✓';
+            document.getElementById('model-status').classList.add('ready');
+            document.getElementById('analyze-btn').disabled = false;
+        } catch(e) {
+            document.getElementById('model-status').textContent = 'Erreur chargement';
+            document.getElementById('status-msg').textContent = 'Impossible de charger le modèle. Vérifiez votre connexion.';
+        }
+    }
+
+    const dropZone = document.getElementById('drop-zone');
+    const fileInput = document.getElementById('file-input');
+    const previewImg = document.getElementById('preview-img');
+    const analyzeBtn = document.getElementById('analyze-btn');
+    const statusMsg = document.getElementById('status-msg');
+    const resultsContainer = document.getElementById('results-container');
+
+    function loadImage(file) {
+        if (!file || !file.type.startsWith('image/')) return;
+        const reader = new FileReader();
+        reader.onload = e => {
+            previewImg.src = e.target.result;
+            previewImg.style.display = 'block';
+            dropZone.style.display = 'none';
+            imgEl = previewImg;
+            statusMsg.textContent = 'Image chargée. Cliquez sur Analyser.';
+            resultsContainer.innerHTML = '<p id="status-msg">Image chargée. Cliquez sur Analyser.</p>';
+            if (model) analyzeBtn.disabled = false;
+        };
+        reader.readAsDataURL(file);
+    }
+
+    fileInput.addEventListener('change', e => loadImage(e.target.files[0]));
+    dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragging'); });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragging'));
+    dropZone.addEventListener('drop', e => { e.preventDefault(); dropZone.classList.remove('dragging'); loadImage(e.dataTransfer.files[0]); });
+
+    analyzeBtn.addEventListener('click', async () => {
+        if (!model || !imgEl) return;
+        analyzeBtn.disabled = true;
+        analyzeBtn.textContent = 'Analyse en cours…';
+        resultsContainer.innerHTML = '<p style="color:#888;font-size:13px;text-align:center;padding:1rem">Inférence en cours…</p>';
+
+        try {
+            const predictions = await model.classify(imgEl, 5);
+            resultsContainer.innerHTML = '';
+            predictions.forEach((p, i) => {
+                const pct = (p.probability * 100).toFixed(1);
+                const name = p.className.split(',')[0];
+                const div = document.createElement('div');
+                div.className = 'result-bar';
+                div.innerHTML = `
+        <div class="result-label">
+          <span>${i+1}. ${name}</span>
+          <span>${pct}%</span>
+        </div>
+        <div class="bar-track">
+          <div class="bar-fill" style="width:0%" data-target="${pct}"></div>
+        </div>`;
+                resultsContainer.appendChild(div);
+            });
+            setTimeout(() => {
+                document.querySelectorAll('.bar-fill').forEach(b => b.style.width = b.dataset.target + '%');
+            }, 50);
+        } catch(e) {
+            resultsContainer.innerHTML = '<p style="color:red;font-size:13px;">Erreur lors de l\'analyse.</p>';
+        }
+
+        analyzeBtn.textContent = 'Analyser l\'image';
+        analyzeBtn.disabled = false;
+    });
+
+    loadModel();
+</script>
+</body>
+</html>
